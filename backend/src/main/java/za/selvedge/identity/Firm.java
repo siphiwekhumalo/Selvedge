@@ -20,6 +20,10 @@ public class Firm {
 
     private String fspNumber;
 
+    /** Years client records are kept after the relationship ends. FAIS and FICA require at least five. */
+    @Column(nullable = false)
+    private int retentionYears = 5;
+
     @Column(nullable = false, updatable = false, insertable = false)
     private Instant createdAt;
 
@@ -42,5 +46,9 @@ public class Firm {
 
     public String getFspNumber() {
         return fspNumber;
+    }
+
+    public int getRetentionYears() {
+        return retentionYears;
     }
 }

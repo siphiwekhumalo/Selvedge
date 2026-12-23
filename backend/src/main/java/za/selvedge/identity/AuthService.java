@@ -1,7 +1,9 @@
 package za.selvedge.identity;
 
-import java.util.Optional;
+import java.util.List;
+import java.util.UUID;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -23,11 +25,13 @@ public class AuthService {
     private final TokenService tokens;
     private final AuditService audit;
     private final TransactionTemplate tx;
+    private final JdbcTemplate jdbc;
     /** Compared against when the email is unknown, so response time does not reveal which emails exist. */
     private final String dummyHash;
 
     public AuthService(AppUserRepository users, PasswordEncoder passwords, TokenService tokens, AuditService audit,
-                       TransactionTemplate tx) {
+                       TransactionTemplate tx, JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.users = users;
         this.passwords = passwords;
         this.tokens = tokens;
@@ -37,20 +41,26 @@ public class AuthService {
     }
 
     public LoginResult login(String email, String password) {
-        Optional<AppUser> found = users.findByEmail(email.trim());
+        // The one cross-firm read in the application: a database function that returns only what
+        // sign-in needs. Everything after this runs inside the user's own firm.
+        List<Candidate> found = jdbc.query("select id, firm_id, password_hash, active from auth_find_user(?)",
+                (rs, i) -> new Candidate(rs.getObject("id", UUID.class), rs.getObject("firm_id", UUID.class),
+                        rs.getString("password_hash"), rs.getBoolean("active")),
+                email.trim());
         if (found.isEmpty()) {
             passwords.matches(password, dummyHash);
             throw new BadCredentialsException("bad credentials");
         }
-        AppUser user = found.get();
-        if (!passwords.matches(password, user.getPasswordHash()) || !user.isActive()) {
+        Candidate candidate = found.getFirst();
+        if (!passwords.matches(password, candidate.passwordHash()) || !candidate.active()) {
             throw new BadCredentialsException("bad credentials");
         }
-        TenantContext.runAs(user.getFirmId(), () -> tx.executeWithoutResult(status -> {
-            AppUser managed = users.findById(user.getId()).orElseThrow();
+        AppUser user = TenantContext.runAs(candidate.firmId(), () -> tx.execute(status -> {
+            AppUser managed = users.findById(candidate.id()).orElseThrow();
             managed.recordLogin();
             audit.writeAs(managed.toCurrentUser(), "USER_SIGNED_IN", "USER", managed.getId(),
                     managed.getFullName() + " signed in", null);
+            return managed;
         }));
         TokenService.IssuedToken token = tokens.issue(user.getId(), user.getFirmId());
         return new LoginResult(token, user.toCurrentUser());
@@ -72,6 +82,9 @@ public class AuthService {
         if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
             throw new ApiExceptions.BadRequest("Passwords must be at least " + MIN_PASSWORD_LENGTH + " characters.");
         }
+    }
+
+    private record Candidate(UUID id, UUID firmId, String passwordHash, boolean active) {
     }
 
     public record LoginResult(TokenService.IssuedToken token, CurrentUser user) {

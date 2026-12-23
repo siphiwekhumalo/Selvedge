@@ -35,13 +35,15 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
 import za.selvedge.identity.AppUser;
 import za.selvedge.identity.AppUserRepository;
+import za.selvedge.platform.tenancy.TenantContext;
 
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain api(HttpSecurity http, Converter<Jwt, AbstractAuthenticationToken> converter) throws Exception {
+    SecurityFilterChain api(HttpSecurity http, AppUserRepository users) throws Exception {
+        Converter<Jwt, AbstractAuthenticationToken> converter = currentUserConverter(users);
         http
                 .csrf(csrf -> csrf.disable()) // bearer tokens only; no cookies are used for auth
                 .cors(cors -> {})
@@ -49,6 +51,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers("/actuator/health").permitAll()
+                        // Spring forwards unhandled errors here; denying it would turn every 400/500 into 403.
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
@@ -84,12 +88,12 @@ public class SecurityConfig {
      * Turns a valid token into a {@link CurrentUser}. The user row is read on every request so that
      * a deactivated user or a changed role takes effect immediately, not when the token expires.
      */
-    @Bean
-    Converter<Jwt, AbstractAuthenticationToken> currentUserConverter(AppUserRepository users) {
+    static Converter<Jwt, AbstractAuthenticationToken> currentUserConverter(AppUserRepository users) {
         return jwt -> {
             UUID userId = UUID.fromString(jwt.getSubject());
             UUID firmId = UUID.fromString(jwt.getClaimAsString(TokenService.FIRM_CLAIM));
-            AppUser user = users.findByIdAndFirmId(userId, firmId)
+            // The firm claim is signed, so it is safe to scope the lookup to it.
+            AppUser user = TenantContext.runAs(firmId, () -> users.findByIdAndFirmId(userId, firmId))
                     .filter(AppUser::isActive)
                     .orElseThrow(() -> new DisabledException("User is not active"));
             return new CurrentUserAuthentication(user.toCurrentUser(), jwt);

@@ -1,0 +1,9 @@
+/app/src/test/java/za/selvedge/TenantIsolationTest.java
+/app/src/test/java/za/selvedge/clients/ClientRecordTest.java
+/app/src/test/java/za/selvedge/clients/SaIdNumberTest.java
+/app/src/test/java/za/selvedge/factfind/FactFindApiTest.java
+/app/src/test/java/za/selvedge/factfind/FactFindCalculatorTest.java
+/app/src/test/java/za/selvedge/households/HouseholdTest.java
+/app/src/test/java/za/selvedge/identity/AuthAndUsersTest.java
+/app/src/test/java/za/selvedge/support/Fixtures.java
+/app/src/test/java/za/selvedge/support/IntegrationTest.java

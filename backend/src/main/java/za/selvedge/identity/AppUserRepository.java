@@ -8,9 +8,13 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
-/** app_user is not under row-level security, so every query here takes the firm explicitly. */
+/**
+ * Row-level security limits these queries to the current firm; the explicit firm arguments are a
+ * second line of defence. Sign-in does not use this repository: see auth_find_user().
+ */
 public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
 
+    /** Within the current firm only. Emails are unique across all firms; the database enforces that. */
     @Query("select u from AppUser u where lower(u.email) = lower(?1)")
     Optional<AppUser> findByEmail(String email);
 

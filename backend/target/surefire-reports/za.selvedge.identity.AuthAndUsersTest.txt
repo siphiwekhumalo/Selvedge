@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: za.selvedge.identity.AuthAndUsersTest
+-------------------------------------------------------------------------------
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 19.31 s -- in za.selvedge.identity.AuthAndUsersTest

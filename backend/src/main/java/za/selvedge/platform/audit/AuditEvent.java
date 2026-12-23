@@ -48,11 +48,15 @@ public class AuditEvent {
     @JdbcTypeCode(SqlTypes.JSON)
     private Map<String, Object> changes;
 
+    /** Clients this event concerns. Used to hide it from people who cannot open those files. */
+    @Column(nullable = false)
+    private UUID[] clientIds;
+
     protected AuditEvent() {
     }
 
     AuditEvent(UUID firmId, UUID actorUserId, String actorName, String action, String entityType,
-               String entityId, String summary, Map<String, Object> changes) {
+               String entityId, String summary, Map<String, Object> changes, UUID[] clientIds) {
         this.firmId = firmId;
         this.occurredAt = Instant.now();
         this.actorUserId = actorUserId;
@@ -62,6 +66,7 @@ public class AuditEvent {
         this.entityId = entityId;
         this.summary = summary;
         this.changes = changes;
+        this.clientIds = clientIds;
     }
 
     public Long getId() {

@@ -1,0 +1,11 @@
+za/selvedge/households/HouseholdTest.class
+za/selvedge/identity/AuthAndUsersTest.class
+za/selvedge/factfind/FactFindCalculatorTest.class
+za/selvedge/support/Fixtures.class
+za/selvedge/support/Fixtures$TestFirm.class
+za/selvedge/clients/ClientRecordTest.class
+za/selvedge/clients/SaIdNumberTest.class
+za/selvedge/TenantIsolationTest.class
+za/selvedge/support/Fixtures$Staff.class
+za/selvedge/support/IntegrationTest.class
+za/selvedge/factfind/FactFindApiTest.class

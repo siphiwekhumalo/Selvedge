@@ -3,7 +3,7 @@ spring:
     name: selvedge-core
   datasource:
     # Runtime connection: the non-owner application role, so row-level security always applies.
-    url: ${SELVEDGE_DB_URL:jdbc:postgresql://localhost:5432/selvedge}
+    url: ${SELVEDGE_DB_URL:jdbc:postgresql://localhost:5442/selvedge}
     username: ${SELVEDGE_DB_APP_USER:selvedge_app}
     password: ${SELVEDGE_DB_APP_PASSWORD:selvedge_app_dev}
   flyway:
@@ -21,9 +21,8 @@ spring:
         jdbc:
           time_zone: UTC
   jackson:
+    # Jackson 3 writes dates as ISO-8601 strings by default.
     default-property-inclusion: non_null
-    serialization:
-      write-dates-as-timestamps: false
 
 server:
   port: ${PORT:8080}

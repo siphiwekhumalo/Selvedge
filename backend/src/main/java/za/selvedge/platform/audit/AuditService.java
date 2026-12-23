@@ -1,8 +1,12 @@
 package za.selvedge.platform.audit;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -12,6 +16,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import za.selvedge.platform.security.CurrentUser;
+import za.selvedge.platform.security.Permission;
 import za.selvedge.platform.tenancy.TenantContext;
 
 /**
@@ -34,14 +39,34 @@ public class AuditService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void write(String action, String entityType, Object entityId, String summary, Map<String, Object> changes) {
-        writeAs(currentUserOrNull(), action, entityType, entityId, summary, changes);
+        writeAs(currentUserOrNull(), action, entityType, entityId, summary, changes, List.of());
+    }
+
+    /**
+     * @param relatedClients clients the event concerns besides a CLIENT entity itself, such as the
+     *                       members of a household. The event is hidden from anyone who cannot open
+     *                       one of them, and redacted if one of them is erased.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void write(String action, String entityType, Object entityId, String summary, Map<String, Object> changes,
+                      Collection<UUID> relatedClients) {
+        writeAs(currentUserOrNull(), action, entityType, entityId, summary, changes, relatedClients);
     }
 
     /** For events with no signed-in user yet, such as a sign-in itself. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void writeAs(CurrentUser actor, String action, String entityType, Object entityId, String summary,
-                         Map<String, Object> changes) {
+                        Map<String, Object> changes) {
+        writeAs(actor, action, entityType, entityId, summary, changes, List.of());
+    }
+
+    private void writeAs(CurrentUser actor, String action, String entityType, Object entityId, String summary,
+                         Map<String, Object> changes, Collection<UUID> relatedClients) {
         UUID firmId = TenantContext.requireFirmId();
+        Set<UUID> clientIds = new LinkedHashSet<>(relatedClients);
+        if ("CLIENT".equals(entityType) && entityId instanceof UUID id) {
+            clientIds.add(id);
+        }
         repository.save(new AuditEvent(
                 firmId,
                 actor == null ? null : actor.userId(),
@@ -50,12 +75,15 @@ public class AuditService {
                 entityType,
                 entityId == null ? null : entityId.toString(),
                 summary,
-                changes == null || changes.isEmpty() ? null : changes));
+                changes == null || changes.isEmpty() ? null : changes,
+                clientIds.toArray(UUID[]::new)));
     }
 
     @Transactional(readOnly = true)
     public Page<AuditEvent> search(String entityType, String entityId, Pageable pageable) {
-        return repository.search(entityType, entityId, pageable);
+        CurrentUser viewer = CurrentUser.get();
+        return repository.search(entityType, entityId, viewer.can(Permission.CLIENT_READ_ALL_RESTRICTED),
+                viewer.userId(), pageable);
     }
 
     /** Field-by-field difference between two snapshots, as {field: {from, to}}. */

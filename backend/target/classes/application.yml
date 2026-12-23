@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: selvedge-core
+  datasource:
+    # Runtime connection: the non-owner application role, so row-level security always applies.
+    url: ${SELVEDGE_DB_URL:jdbc:postgresql://localhost:5442/selvedge}
+    username: ${SELVEDGE_DB_APP_USER:selvedge_app}
+    password: ${SELVEDGE_DB_APP_PASSWORD:selvedge_app_dev}
+  flyway:
+    # Migrations run as the schema owner.
+    user: ${SELVEDGE_DB_OWNER_USER:selvedge_owner}
+    password: ${SELVEDGE_DB_OWNER_PASSWORD:selvedge_owner_dev}
+    placeholders:
+      app_role: ${SELVEDGE_DB_APP_USER:selvedge_app}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  jackson:
+    # Jackson 3 writes dates as ISO-8601 strings by default.
+    default-property-inclusion: non_null
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+selvedge:
+  security:
+    # HMAC key for signing access tokens. Must be at least 32 bytes. Override in every real environment.
+    jwt-secret: ${SELVEDGE_JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
+    token-ttl: ${SELVEDGE_TOKEN_TTL:PT8H}
+    cors-origins: ${SELVEDGE_CORS_ORIGINS:http://localhost:5173}
+  seed-demo-data: ${SELVEDGE_SEED_DEMO:false}
