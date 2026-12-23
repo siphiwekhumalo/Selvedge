@@ -1,4 +1,4 @@
-import type { ClientStatus, IdType, MaritalStatus, Relationship, Role } from './types';
+import type { ClientKind, ClientStatus, IdType, MaritalStatus, PartyRole, Relationship, Role, TrustType } from './types';
 
 export const statusLabels: Record<ClientStatus, string> = {
   PROSPECT: 'Prospect',
@@ -10,6 +10,38 @@ export const idTypeLabels: Record<IdType, string> = {
   SA_ID: 'SA ID',
   PASSPORT: 'Passport',
 };
+
+export const kindLabels: Record<ClientKind, string> = {
+  INDIVIDUAL: 'Individual',
+  TRUST: 'Trust',
+  COMPANY: 'Company',
+};
+
+export const trustTypeLabels: Record<TrustType, string> = {
+  INTER_VIVOS: 'Inter vivos (living) trust',
+  TESTAMENTARY: 'Testamentary trust',
+  BEWIND: 'Bewind trust',
+  OTHER: 'Other',
+};
+
+export const partyRoleLabels: Record<PartyRole, string> = {
+  TRUSTEE: 'Trustee',
+  BENEFICIARY: 'Beneficiary',
+  FOUNDER: 'Founder',
+  DIRECTOR: 'Director',
+  SHAREHOLDER: 'Shareholder',
+  MEMBER: 'Member',
+  BENEFICIAL_OWNER: 'Beneficial owner',
+  AUTHORISED_SIGNATORY: 'Authorised signatory',
+};
+
+/** Roles that apply to each kind of entity; mirrors RelatedPartyService on the server. */
+export const partyRolesFor: Record<'TRUST' | 'COMPANY', PartyRole[]> = {
+  TRUST: ['TRUSTEE', 'BENEFICIARY', 'FOUNDER', 'BENEFICIAL_OWNER', 'AUTHORISED_SIGNATORY'],
+  COMPANY: ['DIRECTOR', 'SHAREHOLDER', 'MEMBER', 'BENEFICIAL_OWNER', 'AUTHORISED_SIGNATORY'],
+};
+
+export const ownershipRoles: PartyRole[] = ['SHAREHOLDER', 'MEMBER', 'BENEFICIAL_OWNER'];
 
 export const maritalLabels: Record<MaritalStatus, string> = {
   SINGLE: 'Single',
@@ -90,6 +122,12 @@ export const actionLabels: Record<string, string> = {
   USER_UPDATED: 'User updated',
   USER_PASSWORD_CHANGED: 'Password changed',
   DEMO_DATA_SEEDED: 'Demo data created',
+  POSSIBLE_DUPLICATE: 'Possible duplicate',
+  LEGAL_HOLD_SET: 'Legal hold placed',
+  LEGAL_HOLD_RELEASED: 'Legal hold released',
+  CLIENT_ERASED: 'Personal information erased',
+  RELATED_PARTY_ADDED: 'Related party added',
+  RELATED_PARTY_REMOVED: 'Related party removed',
 };
 
 export function actionLabel(action: string): string {

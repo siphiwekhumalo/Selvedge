@@ -19,6 +19,7 @@ import za.selvedge.identity.AppUserRepository;
 import za.selvedge.identity.Firm;
 import za.selvedge.identity.FirmRepository;
 import za.selvedge.platform.security.Role;
+import za.selvedge.platform.tenancy.TenantContext;
 
 /** Builds isolated firms and staff for each test, and signs them in through the real endpoint. */
 @TestComponent
@@ -42,7 +43,8 @@ public class Fixtures {
     }
 
     public TestFirm firm() {
-        Firm firm = firms.save(new Firm("Test Firm " + UUID.randomUUID().toString().substring(0, 8), null));
+        Firm firm = new Firm("Test Firm " + UUID.randomUUID().toString().substring(0, 8), null);
+        TenantContext.runAs(firm.getId(), () -> firms.save(firm));
         return new TestFirm(firm.getId());
     }
 
@@ -55,13 +57,14 @@ public class Fixtures {
 
         public Staff staff(Role role) {
             String email = role.name().toLowerCase() + "-" + UUID.randomUUID().toString().substring(0, 8) + "@test.example";
-            AppUser user = users.save(new AppUser(id, email, role.label() + " " + email.substring(0, 6), role,
-                    passwords.encode(PASSWORD)));
-            return new Staff(user.getId(), email, login(email));
+            AppUser user = new AppUser(id, email, role.label() + " " + email.substring(0, 6), role,
+                    passwords.encode(PASSWORD));
+            TenantContext.runAs(id, () -> users.save(user));
+            return new Staff(user.getId(), id, email, login(email));
         }
     }
 
-    public record Staff(UUID id, String email, String token) {
+    public record Staff(UUID id, UUID firmId, String email, String token) {
         public String bearer() {
             return "Bearer " + token;
         }

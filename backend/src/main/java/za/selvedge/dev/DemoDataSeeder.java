@@ -1,5 +1,6 @@
 package za.selvedge.dev;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
@@ -16,6 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import za.selvedge.clients.Client;
 import za.selvedge.clients.ClientAccessGrant;
 import za.selvedge.clients.ClientAccessGrantRepository;
+import za.selvedge.clients.ClientRelationship;
+import za.selvedge.clients.ClientRelationshipRepository;
 import za.selvedge.clients.ClientRepository;
 import za.selvedge.households.Household;
 import za.selvedge.households.HouseholdMember;
@@ -45,6 +48,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final AppUserRepository users;
     private final ClientRepository clients;
     private final ClientAccessGrantRepository grants;
+    private final ClientRelationshipRepository relationships;
     private final HouseholdRepository households;
     private final HouseholdMemberRepository members;
     private final AuditService audit;
@@ -52,13 +56,15 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final TransactionTemplate tx;
 
     public DemoDataSeeder(FirmRepository firms, AppUserRepository users, ClientRepository clients,
-                          ClientAccessGrantRepository grants, HouseholdRepository households,
+                          ClientAccessGrantRepository grants, ClientRelationshipRepository relationships,
+                          HouseholdRepository households,
                           HouseholdMemberRepository members, AuditService audit, PasswordEncoder passwords,
                           TransactionTemplate tx) {
         this.firms = firms;
         this.users = users;
         this.clients = clients;
         this.grants = grants;
+        this.relationships = relationships;
         this.households = households;
         this.members = members;
         this.audit = audit;
@@ -115,6 +121,34 @@ public class DemoDataSeeder implements ApplicationRunner {
         household(f, "Botha", Map.of(johan, HouseholdMember.Relationship.PRIMARY));
         household(f, "Davids", Map.of(fatima, HouseholdMember.Relationship.PRIMARY));
 
+        // A foreign national, recorded by passport.
+        Client amelia = client(f, "Amelia", "Hart", null, LocalDate.of(1988, 10, 4), Client.MaritalStatus.SINGLE, ayesha, Client.Status.ACTIVE);
+        amelia.setIdType(Client.IdType.PASSPORT);
+        amelia.setIdNumber("C4X7K2M9");
+        amelia.setPassportCountry("GB");
+        amelia.setNationality("GB");
+        clients.save(amelia);
+
+        // Entities, linked to the people who control and benefit from them.
+        Client trust = entity(f, Client.Kind.TRUST, "Khumalo Family Trust", "IT 2317/2014", pieter);
+        trust.setTrustType(Client.TrustType.INTER_VIVOS);
+        clients.save(trust);
+        link(f, trust, nomsa, ClientRelationship.Role.FOUNDER, null);
+        link(f, trust, nomsa, ClientRelationship.Role.TRUSTEE, null);
+        link(f, trust, bongani, ClientRelationship.Role.TRUSTEE, null);
+        link(f, trust, lwazi, ClientRelationship.Role.BENEFICIARY, null);
+        Client company = entity(f, Client.Kind.COMPANY, "Naidoo Consulting Engineers (Pty) Ltd", "2011/004512/07", ayesha);
+        company.setTradingName("NCE");
+        clients.save(company);
+        link(f, company, rajesh, ClientRelationship.Role.DIRECTOR, null);
+        link(f, company, rajesh, ClientRelationship.Role.SHAREHOLDER, new BigDecimal("60"));
+        link(f, company, priya, ClientRelationship.Role.SHAREHOLDER, new BigDecimal("40"));
+
+        // A former client whose retention period has ended, to show erasure.
+        Client marius = client(f, "Marius", "Venter", null, LocalDate.of(1949, 5, 17), Client.MaritalStatus.WIDOWED, pieter, Client.Status.ACTIVE);
+        marius.setStatus(Client.Status.INACTIVE, LocalDate.now().minusYears(7));
+        clients.save(marius);
+
         audit.writeAs(null, "DEMO_DATA_SEEDED", "FIRM", f, "Demo practice created", null);
     }
 
@@ -133,6 +167,20 @@ public class DemoDataSeeder implements ApplicationRunner {
         c.setAdviserId(adviser.getId());
         c.setStatus(status, LocalDate.now());
         return clients.save(c);
+    }
+
+    private Client entity(UUID firmId, Client.Kind kind, String name, String registration, AppUser adviser) {
+        Client c = new Client(firmId, kind);
+        c.setLegalName(name);
+        c.setRegistrationNumber(registration);
+        c.setRegistrationCountry("ZA");
+        c.setAdviserId(adviser.getId());
+        c.setStatus(Client.Status.ACTIVE, LocalDate.now());
+        return clients.save(c);
+    }
+
+    private void link(UUID firmId, Client entity, Client party, ClientRelationship.Role role, BigDecimal share) {
+        relationships.save(new ClientRelationship(firmId, entity.getId(), party.getId(), role, share));
     }
 
     private void household(UUID firmId, String name, Map<Client, HouseholdMember.Relationship> people) {

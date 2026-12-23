@@ -4,8 +4,12 @@
 /app/src/main/java/za/selvedge/clients/ClientAccessGrantRepository.java
 /app/src/main/java/za/selvedge/clients/ClientController.java
 /app/src/main/java/za/selvedge/clients/ClientInput.java
+/app/src/main/java/za/selvedge/clients/ClientRelationship.java
+/app/src/main/java/za/selvedge/clients/ClientRelationshipRepository.java
 /app/src/main/java/za/selvedge/clients/ClientRepository.java
 /app/src/main/java/za/selvedge/clients/ClientService.java
+/app/src/main/java/za/selvedge/clients/Identifiers.java
+/app/src/main/java/za/selvedge/clients/RelatedPartyService.java
 /app/src/main/java/za/selvedge/clients/SaIdNumber.java
 /app/src/main/java/za/selvedge/dev/DemoDataSeeder.java
 /app/src/main/java/za/selvedge/factfind/FactFind.java

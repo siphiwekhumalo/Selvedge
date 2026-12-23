@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { countryName } from '../lib/countries';
 import {
   actionLabel,
   ageFrom,
   formatDate,
   formatDateTime,
   idTypeLabels,
+  kindLabels,
   maritalLabels,
   relationshipLabels,
+  trustTypeLabels,
 } from '../lib/format';
 import type { AuditEvent, ClientDetail, Household, Page, User } from '../lib/types';
 import { useLoad } from '../lib/useLoad';
@@ -17,10 +20,22 @@ import { ClientForm } from '../components/ClientForm';
 import { HouseholdEditor } from '../components/HouseholdEditor';
 import { AuditChanges } from '../components/AuditChanges';
 import { FactFindSummary } from '../components/FactFindSummary';
+import { RelatedParties } from '../components/RelatedParties';
+import { RetentionPanel } from '../components/RetentionPanel';
 import type { FactFindDraft } from '../lib/factFind';
-import { Avatar, Empty, ErrorAlert, Loading, LockIcon, RestrictedBadge, StatusBadge } from '../components/ui';
+import { Avatar, Empty, ErrorAlert, Loading, RestrictedBadge, StatusBadge } from '../components/ui';
 
-type Tab = 'details' | 'factfind' | 'household' | 'access' | 'history';
+type Tab = 'details' | 'factfind' | 'household' | 'parties' | 'access' | 'retention' | 'history';
+
+const tabLabels: Record<Tab, string> = {
+  details: 'Details',
+  factfind: 'Fact find',
+  household: 'Household',
+  parties: 'Related parties',
+  access: 'Access',
+  retention: 'Retention',
+  history: 'History',
+};
 
 export function ClientPage() {
   const { id } = useParams<{ id: string }>();
@@ -51,9 +66,23 @@ export function ClientPage() {
       </div>
     );
 
+  const individual = client.kind === 'INDIVIDUAL';
+  const erased = !!client.retention.erasedAt;
   const canManageAccess =
-    can('CLIENT_RESTRICT') && (user?.role !== 'ADVISER' || client.adviserId === user?.id);
-  const age = ageFrom(client.dateOfBirth);
+    !erased && can('CLIENT_RESTRICT') && (user?.role !== 'ADVISER' || client.adviserId === user?.id);
+  const canSeeRetention = can('RETENTION_MANAGE') || can('CLIENT_ERASE');
+  const age = individual ? ageFrom(client.dateOfBirth) : null;
+
+  const tabs: Tab[] = erased
+    ? ['details', ...(canSeeRetention ? (['retention'] as Tab[]) : []), 'history']
+    : [
+        'details',
+        ...((individual ? ['factfind', 'household'] : []) as Tab[]),
+        'parties',
+        ...((canManageAccess ? ['access'] : []) as Tab[]),
+        ...((canSeeRetention ? ['retention'] : []) as Tab[]),
+        'history',
+      ];
 
   return (
     <div className="page">
@@ -66,15 +95,19 @@ export function ClientPage() {
           <div>
             <div className="row" style={{ gap: 8 }}>
               <h1>
-                {client.title ? `${client.title} ` : ''}
-                {client.firstName} {client.lastName}
+                {individual && client.title ? `${client.title} ` : ''}
+                {client.displayName}
               </h1>
+              {!individual && <span className="badge badge-indigo">{kindLabels[client.kind]}</span>}
               <StatusBadge status={client.status} />
               {client.restricted && <RestrictedBadge />}
+              {client.retention.legalHold && <span className="badge badge-amber">Legal hold</span>}
+              {erased && <span className="badge badge-red">Erased</span>}
             </div>
             <div className="sub">
               {[
-                client.preferredName && `Known as ${client.preferredName}`,
+                individual && client.preferredName && `Known as ${client.preferredName}`,
+                !individual && client.tradingName && `Trading as ${client.tradingName}`,
                 age !== null && `${age} years old`,
                 client.adviserName ? `Adviser: ${client.adviserName}` : 'No adviser assigned',
               ]
@@ -83,7 +116,7 @@ export function ClientPage() {
             </div>
           </div>
         </div>
-        {can('CLIENT_WRITE') && tab === 'details' && !editing && (
+        {can('CLIENT_WRITE') && !erased && tab === 'details' && !editing && (
           <button className="btn" onClick={() => setEditing(true)}>
             Edit details
           </button>
@@ -91,9 +124,9 @@ export function ClientPage() {
       </div>
 
       <div className="tabs" role="tablist">
-        {(['details', 'factfind', 'household', ...(canManageAccess ? ['access'] : []), 'history'] as Tab[]).map((t) => (
+        {tabs.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-            {t === 'details' ? 'Details' : t === 'factfind' ? 'Fact find' : t === 'household' ? 'Household' : t === 'access' ? 'Access' : 'History'}
+            {t === 'parties' && individual ? 'Trusts and companies' : tabLabels[t]}
           </button>
         ))}
       </div>
@@ -108,12 +141,21 @@ export function ClientPage() {
               setEditing(false);
             }}
           />
+        ) : erased ? (
+          <div className="card card-pad">
+            <Empty title="Personal information erased">
+              This former client's details were erased on {formatDateTime(client.retention.erasedAt)} after the
+              retention period ended.
+            </Empty>
+          </div>
         ) : (
           <DetailsView client={client} />
         ))}
       {tab === 'factfind' && <FactFindTab clientId={client.id} />}
       {tab === 'household' && <HouseholdTab client={client} onOpen={(cid) => navigate(`/clients/${cid}`)} />}
+      {tab === 'parties' && <RelatedParties client={client} />}
       {tab === 'access' && canManageAccess && <AccessTab client={client} onSaved={setData} />}
+      {tab === 'retention' && <RetentionPanel client={client} onChanged={setData} />}
       {tab === 'history' && <HistoryTab clientId={client.id} />}
     </div>
   );
@@ -121,22 +163,51 @@ export function ClientPage() {
 
 function DetailsView({ client }: { client: ClientDetail }) {
   const v = (s?: string | null) => s || <span className="muted">—</span>;
+  const individual = client.kind === 'INDIVIDUAL';
   return (
     <div className="grid-2">
       <div className="card card-pad">
-        <h2 style={{ marginBottom: 14 }}>Identity</h2>
-        <dl className="dl">
-          <dt>Full name</dt>
-          <dd>{[client.title, client.firstName, client.middleNames, client.lastName].filter(Boolean).join(' ')}</dd>
-          <dt>{client.idType ? idTypeLabels[client.idType] : 'ID number'}</dt>
-          <dd className="mono">{v(client.idNumber)}</dd>
-          <dt>Date of birth</dt>
-          <dd>{formatDate(client.dateOfBirth)}</dd>
-          <dt>Income tax number</dt>
-          <dd className="mono">{v(client.taxNumber)}</dd>
-          <dt>Marital status</dt>
-          <dd>{client.maritalStatus ? maritalLabels[client.maritalStatus] : v(null)}</dd>
-        </dl>
+        <h2 style={{ marginBottom: 14 }}>{individual ? 'Identity' : kindLabels[client.kind]}</h2>
+        {individual ? (
+          <dl className="dl">
+            <dt>Full name</dt>
+            <dd>{[client.title, client.firstName, client.middleNames, client.lastName].filter(Boolean).join(' ')}</dd>
+            <dt>{client.idType ? idTypeLabels[client.idType] : 'ID number'}</dt>
+            <dd className="mono">
+              {v(client.idNumber)}
+              {client.idType === 'PASSPORT' && client.passportCountry && (
+                <span className="muted small"> ({countryName(client.passportCountry)})</span>
+              )}
+            </dd>
+            <dt>Date of birth</dt>
+            <dd>{formatDate(client.dateOfBirth)}</dd>
+            <dt>Nationality</dt>
+            <dd>{client.nationality ? countryName(client.nationality) : v(null)}</dd>
+            <dt>Income tax number</dt>
+            <dd className="mono">{v(client.taxNumber)}</dd>
+            <dt>Marital status</dt>
+            <dd>{client.maritalStatus ? maritalLabels[client.maritalStatus] : v(null)}</dd>
+          </dl>
+        ) : (
+          <dl className="dl">
+            <dt>Registered name</dt>
+            <dd>{client.legalName}</dd>
+            <dt>Trading name</dt>
+            <dd>{v(client.tradingName)}</dd>
+            {client.kind === 'TRUST' && (
+              <>
+                <dt>Trust type</dt>
+                <dd>{client.trustType ? trustTypeLabels[client.trustType] : v(null)}</dd>
+              </>
+            )}
+            <dt>{client.kind === 'TRUST' ? "Master's reference" : 'Registration number'}</dt>
+            <dd className="mono">{v(client.registrationNumber)}</dd>
+            <dt>Registered in</dt>
+            <dd>{countryName(client.registrationCountry)}</dd>
+            <dt>Income tax number</dt>
+            <dd className="mono">{v(client.taxNumber)}</dd>
+          </dl>
+        )}
       </div>
       <div className="stack">
         <div className="card card-pad">
@@ -188,14 +259,14 @@ function HouseholdTab({ client, onOpen }: { client: ClientDetail; onOpen: (clien
               {household.members.map((m) => (
                 <tr
                   key={m.clientId}
-                  className={m.visible && m.clientId !== client.id ? 'clickable' : undefined}
-                  onClick={() => m.visible && m.clientId !== client.id && onOpen(m.clientId)}
+                  className={m.clientId !== client.id ? 'clickable' : undefined}
+                  onClick={() => m.clientId !== client.id && onOpen(m.clientId)}
                 >
                   <td style={{ width: 48 }}>
                     <Avatar name={m.displayName} />
                   </td>
                   <td>
-                    {m.visible ? m.displayName : <span className="muted"><LockIcon size={12} /> Restricted client</span>}
+                    {m.displayName}
                     {m.clientId === client.id && <span className="muted small"> (this client)</span>}
                   </td>
                   <td>
@@ -273,9 +344,10 @@ function AccessTab({ client, onSaved }: { client: ClientDetail; onSaved: (c: Cli
           Restrict this client file
         </label>
         <p className="muted" style={{ margin: 0 }}>
-          Use this for staff members' own files, high-profile clients, or anyone who asked for extra privacy. A restricted file
-          is hidden from search and cannot be opened by colleagues unless they are listed here. The client's adviser
-          {client.adviserName ? ` (${client.adviserName})` : ''} and compliance officers can always open it.
+          Use this for staff members' own files, high-profile clients, or anyone who asked for extra privacy. A restricted
+          file is left out of search, households, related parties and the audit log for colleagues who are not listed here.
+          The client's adviser{client.adviserName ? ` (${client.adviserName})` : ''} and compliance officers can always
+          open it.
         </p>
         {restricted && (
           <div className="field">
@@ -395,7 +467,7 @@ function FactFindTab({ clientId }: { clientId: string }) {
                   <td>{v.versionNo}</td>
                   <td>{formatDateTime(v.completedAt)}</td>
                   <td>{v.completedByName}</td>
-                  <td className="muted">{v.note ?? '�'}</td>
+                  <td className="muted">{v.note ?? '—'}</td>
                 </tr>
               ))}
             </tbody>

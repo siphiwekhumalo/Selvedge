@@ -44,7 +44,7 @@ class AuthAndUsersTest extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("COMPLIANCE"))
                 .andExpect(jsonPath("$.roleLabel").value("Compliance officer"))
-                .andExpect(jsonPath("$.permissions.length()").value(3));
+                .andExpect(jsonPath("$.permissions.length()").value(4));
     }
 
     @Test

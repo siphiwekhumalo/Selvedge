@@ -232,3 +232,9 @@ input[aria-invalid='true'] { border-color: var(--red); }
 .observations li { color: var(--ink-2); margin-bottom: 4px; }
 textarea { resize: vertical; }
 input:disabled, select:disabled, textarea:disabled { background: #fafbfc; color: var(--ink-2); }
+
+/* Client type selector */
+.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.segmented button { appearance: none; border: 0; background: #fff; font: inherit; font-weight: 500; color: var(--ink-2); padding: 8px 18px; cursor: pointer; }
+.segmented button + button { border-left: 1px solid var(--line); }
+.segmented button.active { background: var(--indigo-soft); color: var(--indigo); }

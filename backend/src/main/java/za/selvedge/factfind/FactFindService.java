@@ -97,7 +97,7 @@ public class FactFindService {
     @Transactional
     public DraftView start(UUID clientId) {
         CurrentUser me = CurrentUser.get();
-        Client client = clients.requireVisible(clientId);
+        Client client = factFindClient(clientId);
         if (drafts.findByClientId(clientId).isPresent()) {
             throw new ApiExceptions.Conflict("This client already has a fact find.");
         }
@@ -112,7 +112,7 @@ public class FactFindService {
     @Transactional
     public DraftView save(UUID clientId, FactFindData data, long lockVersion) {
         CurrentUser me = CurrentUser.get();
-        Client client = clients.requireVisible(clientId);
+        Client client = factFindClient(clientId);
         FactFind draft = requireDraft(clientId);
         checkLock(draft, lockVersion);
         List<String> changed = changedSections(draft.getData(), data);
@@ -132,7 +132,7 @@ public class FactFindService {
         if (!me.can(Permission.FACT_FIND_COMPLETE)) {
             throw new ApiExceptions.Forbidden("Only an adviser or practice manager can complete a fact find.");
         }
-        Client client = clients.requireVisible(clientId);
+        Client client = factFindClient(clientId);
         FactFind draft = requireDraft(clientId);
         checkLock(draft, lockVersion);
         if (!draft.isChangedSinceVersion()) {
@@ -266,5 +266,14 @@ public class FactFindService {
 
     private static LocalDate today() {
         return LocalDate.now(ClientService.SA_ZONE);
+    }
+
+    /** Fact finds are about people: trusts and companies are described through their related parties. */
+    private Client factFindClient(UUID clientId) {
+        Client client = clients.requireEditable(clientId);
+        if (!client.isIndividual()) {
+            throw new ApiExceptions.BadRequest("Fact finds are for individual clients, not trusts or companies.");
+        }
+        return client;
     }
 }

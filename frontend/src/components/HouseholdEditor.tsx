@@ -9,7 +9,6 @@ interface Row {
   clientId: string;
   displayName: string;
   relationship: Relationship;
-  visible: boolean;
 }
 
 /** Create or edit a household. Exactly one member is primary; a client may be in one household. */
@@ -27,7 +26,7 @@ export function HouseholdEditor({
   const [name, setName] = useState(household?.name ?? (seed ? seed.displayName.split(' ').slice(-1)[0] + ' household' : ''));
   const [rows, setRows] = useState<Row[]>(
     household?.members.map((m) => ({ ...m })) ??
-      (seed ? [{ clientId: seed.clientId, displayName: seed.displayName, relationship: 'PRIMARY', visible: true }] : []),
+      (seed ? [{ clientId: seed.clientId, displayName: seed.displayName, relationship: 'PRIMARY' }] : []),
   );
   const [search, setSearch] = useState('');
   const q = useDebounced(search);
@@ -35,7 +34,7 @@ export function HouseholdEditor({
   const [busy, setBusy] = useState(false);
 
   const { data: results } = useLoad(
-    () => (q.trim() ? api.get<Page<ClientSummary>>(`/clients${query({ q, size: 8 })}`) : Promise.resolve(undefined)),
+    () => (q.trim() ? api.post<Page<ClientSummary>>(`/clients/search${query({ size: 8 })}`, { q, kind: 'INDIVIDUAL' }) : Promise.resolve(undefined)),
     [q],
   );
 
@@ -43,7 +42,7 @@ export function HouseholdEditor({
     if (rows.some((r) => r.clientId === c.id)) return;
     setRows((rs) => [
       ...rs,
-      { clientId: c.id, displayName: c.displayName, relationship: rs.length === 0 ? 'PRIMARY' : 'SPOUSE', visible: true },
+      { clientId: c.id, displayName: c.displayName, relationship: rs.length === 0 ? 'PRIMARY' : 'SPOUSE' },
     ]);
     setSearch('');
   }
@@ -59,8 +58,19 @@ export function HouseholdEditor({
     );
   }
 
+  // An existing household shown without a primary keeps its primary member as it is.
+  const keepsPrimary = !!household && !household.members.some((m) => m.relationship === 'PRIMARY');
   const primaries = rows.filter((r) => r.relationship === 'PRIMARY').length;
-  const problem = rows.length === 0 ? 'Add at least one member.' : primaries !== 1 ? 'Choose exactly one primary member.' : null;
+  const problem =
+    rows.length === 0
+      ? 'Add at least one member.'
+      : keepsPrimary
+        ? primaries > 0
+          ? 'This household already has a primary member.'
+          : null
+        : primaries !== 1
+          ? 'Choose exactly one primary member.'
+          : null;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -105,7 +115,6 @@ export function HouseholdEditor({
                   value={r.relationship}
                   onChange={(e) => setRelationship(r.clientId, e.target.value as Relationship)}
                   style={{ width: 150 }}
-                  disabled={!r.visible}
                 >
                   {Object.entries(relationshipLabels).map(([v, l]) => (
                     <option key={v} value={v}>
@@ -118,7 +127,6 @@ export function HouseholdEditor({
                   className="btn btn-ghost btn-sm"
                   onClick={() => setRows((rs) => rs.filter((x) => x.clientId !== r.clientId))}
                   aria-label={`Remove ${r.displayName}`}
-                  disabled={!r.visible}
                 >
                   Remove
                 </button>

@@ -75,7 +75,7 @@ class TenantIsolationTest extends IntegrationTest {
     void theApplicationCannotAlterOrDeleteAuditEvents() throws Exception {
         Fixtures.Staff alice = fixtures.firm().staff(Role.ADVISER);
         createClient(alice, Map.of("firstName", "Tamper", "lastName", "Proof"));
-        UUID firm = jdbc.queryForObject("select firm_id from app_user where id = ?", UUID.class, alice.id());
+        UUID firm = alice.firmId();
 
         for (String sql : new String[] {"update audit_event set summary = 'edited'", "delete from audit_event"}) {
             Throwable error = null;

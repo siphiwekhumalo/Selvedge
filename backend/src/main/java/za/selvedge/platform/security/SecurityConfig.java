@@ -8,6 +8,8 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.context.annotation.Bean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.HttpMethod;
@@ -42,8 +44,9 @@ import za.selvedge.platform.tenancy.TenantContext;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain api(HttpSecurity http, AppUserRepository users) throws Exception {
-        Converter<Jwt, AbstractAuthenticationToken> converter = currentUserConverter(users);
+    SecurityFilterChain api(HttpSecurity http, AppUserRepository users, PlatformTransactionManager transactions)
+            throws Exception {
+        Converter<Jwt, AbstractAuthenticationToken> converter = currentUserConverter(users, transactions);
         http
                 .csrf(csrf -> csrf.disable()) // bearer tokens only; no cookies are used for auth
                 .cors(cors -> {})
@@ -88,12 +91,17 @@ public class SecurityConfig {
      * Turns a valid token into a {@link CurrentUser}. The user row is read on every request so that
      * a deactivated user or a changed role takes effect immediately, not when the token expires.
      */
-    static Converter<Jwt, AbstractAuthenticationToken> currentUserConverter(AppUserRepository users) {
+    static Converter<Jwt, AbstractAuthenticationToken> currentUserConverter(AppUserRepository users,
+                                                                           PlatformTransactionManager transactions) {
+        TransactionTemplate readOnly = new TransactionTemplate(transactions);
+        readOnly.setReadOnly(true);
         return jwt -> {
             UUID userId = UUID.fromString(jwt.getSubject());
             UUID firmId = UUID.fromString(jwt.getClaimAsString(TokenService.FIRM_CLAIM));
-            // The firm claim is signed, so it is safe to scope the lookup to it.
-            AppUser user = TenantContext.runAs(firmId, () -> users.findByIdAndFirmId(userId, firmId))
+            // The firm claim is signed, so it is safe to scope the lookup to it. The transaction is
+            // what sets the firm in Postgres; without it row-level security shows no users at all.
+            AppUser user = TenantContext.runAs(firmId,
+                            () -> readOnly.execute(s -> users.findByIdAndFirmId(userId, firmId)))
                     .filter(AppUser::isActive)
                     .orElseThrow(() -> new DisabledException("User is not active"));
             return new CurrentUserAuthentication(user.toCurrentUser(), jwt);

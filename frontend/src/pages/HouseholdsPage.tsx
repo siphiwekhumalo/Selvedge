@@ -6,7 +6,7 @@ import { relationshipLabels } from '../lib/format';
 import type { Household } from '../lib/types';
 import { useDebounced, useLoad } from '../lib/useLoad';
 import { HouseholdEditor } from '../components/HouseholdEditor';
-import { Empty, ErrorAlert, Loading, LockIcon, SearchIcon } from '../components/ui';
+import { Empty, ErrorAlert, Loading, SearchIcon } from '../components/ui';
 
 export function HouseholdsPage() {
   const { can } = useAuth();
@@ -67,18 +67,12 @@ export function HouseholdsPage() {
                   <td style={{ fontWeight: 600, width: '28%' }}>{h.name}</td>
                   <td>
                     <div className="row" style={{ gap: 6 }}>
-                      {h.members.map((m) =>
-                        m.visible ? (
-                          <Link key={m.clientId} to={`/clients/${m.clientId}`} className="badge badge-indigo" title={relationshipLabels[m.relationship]}>
-                            {m.displayName}
-                            <span style={{ fontWeight: 400, opacity: 0.75 }}>· {relationshipLabels[m.relationship]}</span>
-                          </Link>
-                        ) : (
-                          <span key={m.clientId} className="badge">
-                            <LockIcon size={11} /> Restricted
-                          </span>
-                        ),
-                      )}
+                      {h.members.map((m) => (
+                        <Link key={m.clientId} to={`/clients/${m.clientId}`} className="badge badge-indigo" title={relationshipLabels[m.relationship]}>
+                          {m.displayName}
+                          <span style={{ fontWeight: 400, opacity: 0.75 }}>· {relationshipLabels[m.relationship]}</span>
+                        </Link>
+                      ))}
                     </div>
                   </td>
                   <td className="num" style={{ whiteSpace: 'nowrap' }}>

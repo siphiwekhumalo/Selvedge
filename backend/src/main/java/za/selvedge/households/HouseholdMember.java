@@ -45,6 +45,7 @@ public class HouseholdMember {
     public UUID getHouseholdId() { return householdId; }
     public UUID getClientId() { return clientId; }
     public Relationship getRelationship() { return relationship; }
+    public void setRelationship(Relationship relationship) { this.relationship = relationship; }
 
     public static class Key implements Serializable {
         private UUID householdId;

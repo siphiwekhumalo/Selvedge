@@ -41,6 +41,51 @@ grant execute on function auth_find_user(text) to ${app_role};
 grant execute on function any_firm_exists() to ${app_role};
 
 -- =============================================================================================
+-- 1b. Foreign keys between firm-owned tables include firm_id. Foreign key checks bypass row-level
+--     security, so a single-column key would let one firm's row point at another firm's row.
+-- =============================================================================================
+
+alter table app_user  add constraint app_user_firm_id_id_key  unique (firm_id, id);
+alter table client    add constraint client_firm_id_id_key    unique (firm_id, id);
+alter table household add constraint household_firm_id_id_key unique (firm_id, id);
+alter table fact_find add constraint fact_find_firm_id_id_key unique (firm_id, id);
+
+alter table client drop constraint client_adviser_id_fkey;
+alter table client add constraint client_adviser_fk
+  foreign key (firm_id, adviser_id) references app_user (firm_id, id);
+
+alter table client_access_grant drop constraint client_access_grant_client_id_fkey;
+alter table client_access_grant drop constraint client_access_grant_user_id_fkey;
+alter table client_access_grant drop constraint client_access_grant_granted_by_fkey;
+alter table client_access_grant add constraint client_access_grant_client_fk
+  foreign key (firm_id, client_id) references client (firm_id, id) on delete cascade;
+alter table client_access_grant add constraint client_access_grant_user_fk
+  foreign key (firm_id, user_id) references app_user (firm_id, id);
+alter table client_access_grant add constraint client_access_grant_granted_by_fk
+  foreign key (firm_id, granted_by) references app_user (firm_id, id);
+
+alter table household_member drop constraint household_member_household_id_fkey;
+alter table household_member drop constraint household_member_client_id_fkey;
+alter table household_member add constraint household_member_household_fk
+  foreign key (firm_id, household_id) references household (firm_id, id) on delete cascade;
+alter table household_member add constraint household_member_client_fk
+  foreign key (firm_id, client_id) references client (firm_id, id);
+
+alter table fact_find drop constraint fact_find_client_id_fkey;
+alter table fact_find drop constraint fact_find_updated_by_fkey;
+alter table fact_find add constraint fact_find_client_fk
+  foreign key (firm_id, client_id) references client (firm_id, id);
+alter table fact_find add constraint fact_find_updated_by_fk
+  foreign key (firm_id, updated_by) references app_user (firm_id, id);
+
+alter table fact_find_version drop constraint fact_find_version_fact_find_id_fkey;
+alter table fact_find_version drop constraint fact_find_version_completed_by_fkey;
+alter table fact_find_version add constraint fact_find_version_fact_find_fk
+  foreign key (firm_id, fact_find_id) references fact_find (firm_id, id);
+alter table fact_find_version add constraint fact_find_version_completed_by_fk
+  foreign key (firm_id, completed_by) references app_user (firm_id, id);
+
+-- =============================================================================================
 -- 2. Client types and related parties.
 -- =============================================================================================
 
@@ -78,14 +123,16 @@ create index client_search_trgm on client using gin ((lower(
 create table client_relationship (
   id                 uuid primary key,
   firm_id            uuid        not null references firm (id),
-  entity_client_id   uuid        not null references client (id),
-  related_client_id  uuid        not null references client (id),
+  entity_client_id   uuid        not null,
+  related_client_id  uuid        not null,
   role               text        not null check (role in ('TRUSTEE', 'BENEFICIARY', 'FOUNDER', 'DIRECTOR',
                                    'SHAREHOLDER', 'MEMBER', 'BENEFICIAL_OWNER', 'AUTHORISED_SIGNATORY')),
   ownership_percent  numeric(5, 2) check (ownership_percent > 0 and ownership_percent <= 100),
   created_at         timestamptz not null,
   check (entity_client_id <> related_client_id),
-  unique (entity_client_id, related_client_id, role)
+  unique (entity_client_id, related_client_id, role),
+  foreign key (firm_id, entity_client_id)  references client (firm_id, id),
+  foreign key (firm_id, related_client_id) references client (firm_id, id)
 );
 create index client_relationship_related_idx on client_relationship (related_client_id);
 
@@ -168,8 +215,8 @@ end
 $$;
 
 -- Redacts audit events and deletes fact finds for one client of the current firm. The caller must
--- already have anonymised the client row (erased_at set), which the application only does after
--- checking permission, retention and legal hold. Returns the number of fact find versions deleted.
+-- already have anonymised the client row (erased_at set); the function refuses unless the client
+-- is inactive, not on legal hold and past the firm's retention period. Returns the number of fact find versions deleted.
 create function erase_client_records(p_client uuid) returns integer
   language plpgsql security definer
   set search_path = public, pg_temp
@@ -183,6 +230,14 @@ begin
   end if;
   if not exists (select 1 from client where id = p_client and firm_id = v_firm and erased_at is not null) then
     raise exception 'client is not marked as erased in this firm';
+  end if;
+  -- The database repeats the retention rules, so no application bug can erase early.
+  if not exists (
+      select 1 from client c join firm f on f.id = c.firm_id
+       where c.id = p_client and c.status = 'INACTIVE' and not c.legal_hold
+         and c.relationship_ended_on is not null
+         and c.relationship_ended_on + make_interval(years => f.retention_years) <= current_date) then
+    raise exception 'client is not past its retention period, or is on legal hold';
   end if;
 
   perform set_config('selvedge.erasing', 'on', true);

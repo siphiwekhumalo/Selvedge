@@ -97,12 +97,13 @@ class HouseholdTest extends IntegrationTest {
     }
 
     @Test
-    void restrictedMembersAreMaskedForColleagues() throws Exception {
+    void restrictedMembersAreLeftOutAndKeptForColleagues() throws Exception {
         var firm = fixtures.firm();
         Fixtures.Staff owner = firm.staff(Role.ADVISER);
         Fixtures.Staff colleague = firm.staff(Role.ADVISER);
         String a = createClient(owner, Map.of("firstName", "Open", "lastName", "Member")).get("id").asText();
         String b = createClient(owner, Map.of("firstName", "Secret", "lastName", "Member")).get("id").asText();
+        String c = createClient(colleague, Map.of("firstName", "New", "lastName", "Child")).get("id").asText();
         String id = createHousehold(owner, "Mixed", List.of(member(a, "PRIMARY"), member(b, "SPOUSE")))
                 .get("id").asText();
         mvc.perform(put("/api/clients/" + b + "/access").header("Authorization", owner.bearer())
@@ -110,13 +111,64 @@ class HouseholdTest extends IntegrationTest {
                         .content(json(Map.of("restricted", true, "userIds", Set.of()))))
                 .andExpect(status().isOk());
 
-        mvc.perform(get("/api/households/" + id).header("Authorization", colleague.bearer()))
-                .andExpect(jsonPath("$.members[1].displayName").value("Restricted client"))
-                .andExpect(jsonPath("$.members[1].visible").value(false));
-        // A colleague cannot dissolve a household containing a file they cannot see.
+        // Nothing in the response shows that a second member exists.
+        String body = mvc.perform(get("/api/households/" + id).header("Authorization", colleague.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members.length()").value(1))
+                .andExpect(jsonPath("$.members[0].clientId").value(a))
+                .andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(body).doesNotContain(b).doesNotContain("Secret");
+
+        // The colleague edits the part they can see; the hidden member stays.
+        long version = read(mvc.perform(get("/api/households/" + id).header("Authorization", colleague.bearer()))
+                .andReturn()).get("version").asLong();
+        mvc.perform(put("/api/households/" + id).header("Authorization", colleague.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("name", "Mixed", "version", version,
+                                "members", List.of(member(a, "PRIMARY"), member(c, "DEPENDANT"))))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members.length()").value(2));
+        mvc.perform(get("/api/households/" + id).header("Authorization", owner.bearer()))
+                .andExpect(jsonPath("$.members.length()").value(3));
+
+        // Dissolving removes only what the colleague can see; the owner still has the household.
         mvc.perform(delete("/api/households/" + id).header("Authorization", colleague.bearer()))
-                .andExpect(status().isNotFound());
-        mvc.perform(delete("/api/households/" + id).header("Authorization", owner.bearer()))
                 .andExpect(status().isNoContent());
+        mvc.perform(get("/api/households/" + id).header("Authorization", colleague.bearer()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/households/" + id).header("Authorization", owner.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members.length()").value(1))
+                .andExpect(jsonPath("$.members[0].clientId").value(b))
+                .andExpect(jsonPath("$.members[0].relationship").value("PRIMARY"));
+    }
+
+    @Test
+    void aHouseholdWithOnlyHiddenMembersDoesNotExistForColleagues() throws Exception {
+        var firm = fixtures.firm();
+        Fixtures.Staff owner = firm.staff(Role.ADVISER);
+        Fixtures.Staff colleague = firm.staff(Role.ADVISER);
+        String a = createClient(owner, Map.of("firstName", "Only", "lastName", "Hidden")).get("id").asText();
+        String id = createHousehold(owner, "Hidden", List.of(member(a, "PRIMARY"))).get("id").asText();
+        mvc.perform(put("/api/clients/" + a + "/access").header("Authorization", owner.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("restricted", true, "userIds", Set.of()))))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/households/" + id).header("Authorization", colleague.bearer()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/households").header("Authorization", colleague.bearer()))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void trustsAndCompaniesCannotJoinAHousehold() throws Exception {
+        Fixtures.Staff adviser = fixtures.firm().staff(Role.ADVISER);
+        String trust = createClient(adviser, Map.of("kind", "TRUST", "legalName", "Mokoena Family Trust"))
+                .get("id").asText();
+        mvc.perform(post("/api/households").header("Authorization", adviser.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("name", "Trust", "members", List.of(member(trust, "PRIMARY"))))))
+                .andExpect(status().isBadRequest());
     }
 }

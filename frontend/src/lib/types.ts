@@ -8,7 +8,9 @@ export type Permission =
   | 'HOUSEHOLD_WRITE'
   | 'FACT_FIND_COMPLETE'
   | 'AUDIT_READ'
-  | 'USER_MANAGE';
+  | 'USER_MANAGE'
+  | 'RETENTION_MANAGE'
+  | 'CLIENT_ERASE';
 
 export interface Me {
   id: string;
@@ -37,6 +39,8 @@ export interface Page<T> {
 
 export type ClientStatus = 'PROSPECT' | 'ACTIVE' | 'INACTIVE';
 export type IdType = 'SA_ID' | 'PASSPORT';
+export type ClientKind = 'INDIVIDUAL' | 'TRUST' | 'COMPANY';
+export type TrustType = 'INTER_VIVOS' | 'TESTAMENTARY' | 'BEWIND' | 'OTHER';
 export type MaritalStatus =
   | 'SINGLE'
   | 'MARRIED_COP'
@@ -49,9 +53,12 @@ export type MaritalStatus =
 
 export interface ClientSummary {
   id: string;
+  kind: ClientKind;
   displayName: string;
-  firstName: string;
-  lastName: string;
+  firstName?: string;
+  lastName?: string;
+  legalName?: string;
+  registrationNumber?: string;
   status: ClientStatus;
   dateOfBirth?: string;
   email?: string;
@@ -59,6 +66,8 @@ export interface ClientSummary {
   adviserId?: string;
   adviserName?: string;
   restricted: boolean;
+  legalHold: boolean;
+  relationshipEndedOn?: string;
 }
 
 export interface AccessGrant {
@@ -67,18 +76,37 @@ export interface AccessGrant {
   grantedAt: string;
 }
 
+export interface Retention {
+  retentionYears: number;
+  relationshipEndedOn?: string;
+  retainUntil?: string;
+  erasable: boolean;
+  reason?: string;
+  legalHold: boolean;
+  legalHoldReason?: string;
+  erasedAt?: string;
+}
+
 export interface ClientDetail {
   id: string;
+  kind: ClientKind;
   displayName: string;
   status: ClientStatus;
   title?: string;
-  firstName: string;
+  firstName?: string;
   middleNames?: string;
-  lastName: string;
+  lastName?: string;
   preferredName?: string;
   idType?: IdType;
   idNumber?: string;
   dateOfBirth?: string;
+  nationality?: string;
+  passportCountry?: string;
+  legalName?: string;
+  tradingName?: string;
+  registrationNumber?: string;
+  registrationCountry?: string;
+  trustType?: TrustType;
   taxNumber?: string;
   email?: string;
   mobile?: string;
@@ -87,21 +115,30 @@ export interface ClientDetail {
   adviserName?: string;
   restricted: boolean;
   access: AccessGrant[];
+  retention: Retention;
   version: number;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface ClientInput {
+  kind?: ClientKind;
   status?: ClientStatus;
   title?: string;
-  firstName: string;
+  firstName?: string;
   middleNames?: string;
-  lastName: string;
+  lastName?: string;
   preferredName?: string;
   idType?: IdType;
   idNumber?: string;
   dateOfBirth?: string;
+  nationality?: string;
+  passportCountry?: string;
+  legalName?: string;
+  tradingName?: string;
+  registrationNumber?: string;
+  registrationCountry?: string;
+  trustType?: TrustType;
   taxNumber?: string;
   email?: string;
   mobile?: string;
@@ -116,7 +153,6 @@ export interface HouseholdMember {
   clientId: string;
   relationship: Relationship;
   displayName: string;
-  visible: boolean;
 }
 
 export interface Household {
@@ -124,6 +160,25 @@ export interface Household {
   name: string;
   version: number;
   members: HouseholdMember[];
+}
+
+export type PartyRole =
+  | 'TRUSTEE'
+  | 'BENEFICIARY'
+  | 'FOUNDER'
+  | 'DIRECTOR'
+  | 'SHAREHOLDER'
+  | 'MEMBER'
+  | 'BENEFICIAL_OWNER'
+  | 'AUTHORISED_SIGNATORY';
+
+export interface RelatedParty {
+  id: string;
+  role: PartyRole;
+  ownershipPercent?: number;
+  otherClientId: string;
+  otherDisplayName: string;
+  otherKind: ClientKind;
 }
 
 export interface AuditEvent {
